@@ -14,11 +14,15 @@ updates:
   # cost the cooldown (npm 10 has no --min-release-age). next keeps its own
   # 0.5.15. Remove it once CI and the Dockerfile are on an npm that accepts
   # such a lockfile (11 and 12 do).
-  - package-ecosystem: npm
+  - package-ecosystem: "npm"
     directory: /
     schedule:
       interval: weekly
       day: monday
+    # Security updates only (the org policy). Version bumps arrive with upstream's
+    # main, so opening our own would conflict with every sync.
+    open-pull-requests-limit: 0
+    labels: ["security", "dependencies"]
     groups:
       minor-and-patch:
         update-types: [minor, patch]
@@ -41,11 +45,12 @@ updates:
       - dependency-name: "@types/node"
         update-types: [version-update:semver-major]
 
-  - package-ecosystem: github-actions
+  - package-ecosystem: "github-actions"
     directory: /
     schedule:
       interval: weekly
       day: monday
+    labels: ["security", "dependencies"]
     groups:
       # Actions are low-risk infrastructure; their majors rarely change
       # behaviour. One grouped PR rather than one per action — the
