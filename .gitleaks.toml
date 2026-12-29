@@ -6,6 +6,8 @@ title = "gitleaks config"
 [extend]
 useDefault = true
 
-# No allowlist: nothing in this repository needs one. The org template's
+# No repository-specific allowlist: nothing in this repository needs one. The
+# default ruleset's own allowlist (e.g. package-lock.json, SVG files) still
+# applies through `useDefault`. The org template's
 # `_bmad/` entry is left out because it is unanchored and would also exempt
 # unrelated paths that merely end in `_bmad/`.

@@ -51,7 +51,9 @@ updates:
       interval: weekly
       day: monday
     # No `security` label here: this ecosystem still opens routine weekly
-    # version bumps. Dependabot labels its own security updates itself.
+    # version bumps, and `labels` applies to security updates too, so a
+    # `security` label would mislabel those. Security updates for this
+    # ecosystem therefore carry only `dependencies`.
     labels: ["dependencies"]
     groups:
       # Actions are low-risk infrastructure; their majors rarely change
