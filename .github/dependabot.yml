@@ -50,7 +50,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    labels: ["security", "dependencies"]
+    # No `security` label here: this ecosystem still opens routine weekly
+    # version bumps. Dependabot labels its own security updates itself.
+    labels: ["dependencies"]
     groups:
       # Actions are low-risk infrastructure; their majors rarely change
       # behaviour. One grouped PR rather than one per action — the
