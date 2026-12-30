@@ -24,7 +24,10 @@ import type { Actor } from "@/lib/scope";
  * none, each check having passed before the other's write. So the change runs
  * in a transaction that first locks every admin row: the second waits, then
  * re-reads, finds the first one's change, and its actor or target is no
- * longer an admin — and is refused.
+ * longer an admin — and is refused. The person being changed is locked with
+ * them, so a suspension under way at the same moment is waited for and seen
+ * too: a suspended admin would have no control on the guest list to bring them
+ * back. In one order, by id, so two changes cannot wait on each other.
  *
  * The audit row is written in the same transaction, so a role never changes
  * without its `user.role_changed` row, nor the other way round.
@@ -38,11 +41,11 @@ export async function changeRole(actor: Actor, targetId: string, role: "admin" |
   if (targetId === actor.id) return { ok: false, reason: "self" };
 
   return db.$transaction(async (tx) => {
-    const locked = await tx.$queryRaw<Array<{ id: string }>>(
-      Prisma.sql`SELECT "id" FROM "user" WHERE "role" = 'admin' FOR UPDATE`,
+    const locked = await tx.$queryRaw<Array<{ id: string; role: string }>>(
+      Prisma.sql`SELECT "id", "role"::text FROM "user" WHERE "role" = 'admin' OR "id" = ${targetId} ORDER BY "id" FOR UPDATE`,
     );
     // The actor's own role, as of this transaction — not as of their session.
-    if (!locked.some((r) => r.id === actor.id)) return { ok: false, reason: "not-admin" } as const;
+    if (!locked.some((r) => r.id === actor.id && r.role === "admin")) return { ok: false, reason: "not-admin" } as const;
 
     const target = await tx.user.findUnique({
       where: { id: targetId },

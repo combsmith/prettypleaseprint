@@ -709,6 +709,42 @@ async function main() {
     check("it does not call them the printer owner", !asMember.stdout.includes("Printer owner ready"), asMember.stdout.slice(0, 200));
     check("nor mint a link that sets their password",
           !asMember.stdout.includes("/set-password?token=") && (await db.verification.count({ where: { value: kit.id } })) === 0);
+
+    // One admin suspends Kit while another promotes them. Whichever is second
+    // must see the first: a suspended admin has no control on the guest list
+    // that brings them back. The first change is held open here until the
+    // app's own request is seen waiting for it, so the order is certain.
+    const race = async (first: { role: "admin" } | { banned: true }, second: () => Promise<Response>) => {
+      let answer: Promise<Response> | undefined;
+      await db.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: kit.id }, data: first });
+        answer = second();
+        for (let i = 0; i < 100; i++) {
+          const [{ waiting }] = await db.$queryRaw<[{ waiting: number }]>`
+            SELECT count(*)::int AS waiting FROM pg_stat_activity
+            WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+          if (waiting > 0) return;
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        throw new Error("the app's request never met the change held open for it");
+      }, { timeout: 15_000 });
+      return (await answer!).text();
+    };
+    const kitNow = () => db.user.findUniqueOrThrow({ where: { id: kit.id }, select: { role: true, banned: true } });
+    const kitList = await (await ruben.go(`${APP}/admin/invites`)).text();
+    const kitRevoke = (kitList.match(/<form\b[\s\S]*?<\/form>/g) ?? []).findIndex(
+      (f) => f.includes('name="revoke"') && f.includes(`value="${kit.id}"`));
+    const suspendSecond = await race({ role: "admin" }, () => ruben.submit(`${APP}/admin/invites`, kitList, kitRevoke, {}));
+    let after = await kitNow();
+    check("suspending somebody just made an admin is refused", after.role === "admin" && after.banned !== true, JSON.stringify(after));
+    check("and says why", suspendSecond.includes("Make them a member first"));
+    check("and no suspension is claimed on the trail",
+          (await db.auditEvent.count({ where: { action: "access.revoked", subject: kit.email } })) === 0);
+    await db.user.update({ where: { id: kit.id }, data: { role: "client", banned: false } });
+    const promoteSecond = await race({ banned: true }, () => ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {}));
+    after = await kitNow();
+    check("promoting somebody just suspended is refused", after.role === "client" && after.banned === true, JSON.stringify(after));
+    check("and says why too", promoteSecond.includes("Restore their access"));
     await db.user.delete({ where: { id: kit.id } });
 
     // Two admins demoting each other at once must not leave none.

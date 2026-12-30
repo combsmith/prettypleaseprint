@@ -231,16 +231,15 @@ export async function setMemberAccessAction(
   // An admin is not suspended while they are one: make them a member first
   // (#129). That keeps the last admin from being locked out by this door, and
   // it is here rather than only in the UI, which renders no control for them.
-  if (target.role === "admin") {
-    return { error: "An admin cannot be suspended. Make them a member first." };
-  }
-
-  await db.user.update({
-    where: { id: target.id },
+  // The write asks again, so somebody promoted since the read above is not
+  // suspended as an admin: nothing on the guest list could undo that.
+  const { count } = await db.user.updateMany({
+    where: { id: target.id, role: { not: "admin" } },
     data: revoke
       ? { banned: true, banReason: `Access revoked by ${admin.name}`, banExpires: null }
       : { banned: false, banReason: null, banExpires: null },
   });
+  if (count === 0) return { error: "An admin cannot be suspended. Make them a member first." };
 
   if (revoke) {
     // Shut the door they are already through, not only the one they would
