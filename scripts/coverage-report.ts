@@ -58,7 +58,8 @@ const report = new CoverageReport({
   // difference `sourcePath` goes by. Without it, the .map file is read instead.
   onEntry: async (entry) => {
     // The code tsx ran was not kept, so which lines ran would be a guess.
-    if (entry.fake) throw new Error(`${entry.url} was recorded without monocart-coverage-reports/register`);
+    // next.config.ts is the one entry whose source this script supplies itself.
+    if (entry.fake && entry.url !== CONFIG) throw new Error(`${entry.url} was recorded without monocart-coverage-reports/register`);
     if (entry.url === CONFIG && entry.functions?.[0]?.ranges[0]?.endOffset !== config.code.length) {
       throw new Error("Next compiles next.config.ts differently now; see the top of this script");
     }
