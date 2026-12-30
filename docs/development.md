@@ -110,7 +110,8 @@ There is no unit-test runner here to ask for a coverage figure, so
 with source maps (`PPP_COVERAGE=1`, which nothing else sets: a normal build and
 the published images are unchanged), serves that build under Node's own coverage
 recorder, runs every suite `ci.yml` names against it, and maps the result back
-to the lines of `src/`. The code the suites import directly is counted too.
+to the lines of `src/`, `prisma/` and `next.config.ts`. The code the
+suites import directly is counted too.
 
 **`scripts/coverage.sh` is destructive:** it empties the database `.env` points
 at, so point `.env` at a disposable database before running it locally. It also
@@ -124,7 +125,7 @@ pull request. The scan fails if the report is missing or has nothing in it.
 
 What the number means:
 
-- Every file in `src/` is in it. One that nothing ran counts as uncovered.
+- Every file of the app is in it. One that nothing ran counts as uncovered.
 - It is what the **server** ran. A client component counts for the part that is
   rendered on the server; its event handlers and effects run in a browser, are
   not recorded, and show as uncovered even when `verify:passkey` clicks them.

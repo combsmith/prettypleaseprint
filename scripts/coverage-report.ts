@@ -1,20 +1,37 @@
 /**
  * Turns the raw V8 coverage that scripts/coverage.sh collects into
- * coverage/lcov.info, line by line against the files in src/.
+ * coverage/lcov.info, line by line against the TypeScript the app is made of:
+ * src/, prisma/ and next.config.ts.
  *
  * It fails rather than leave a report it cannot stand behind. SonarCloud only
  * logs a warning for a missing or empty one and then shows 0 %, which reads
  * like a finding about the code instead of a broken step.
  */
-import { existsSync, globSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, globSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CoverageReport } from "monocart-coverage-reports";
+import { transform } from "next/dist/build/swc";
 import ts from "typescript";
 
 const ROOT = pathToFileURL(`${resolve(".")}/`).href;
-const SOURCES = globSync("src/**/*.{ts,tsx}").filter((path) => !path.endsWith(".d.ts"));
+const SOURCES = ["next.config.ts", ...globSync(["prisma/*.ts", "src/**/*.{ts,tsx}"])]
+  .filter((path) => !path.endsWith(".d.ts"));
+
+/*
+ * Next compiles next.config.ts in memory and keeps no copy, so what ran is made
+ * again here, with the options of next/dist/build/next-config-ts and a source
+ * map. Should Next change those, the length below no longer matches.
+ */
+const CONFIG = `${ROOT}next.config.compiled.js`;
+const config = await transform(readFileSync("next.config.ts", "utf8"), {
+  filename: "next.config.ts",
+  sourceMaps: true,
+  jsc: { target: "es5", parser: { syntax: "typescript" }, paths: { "@/*": ["./src/*"] }, baseUrl: resolve(".") },
+  module: { type: "commonjs" },
+  isModule: "unknown",
+});
 
 /** A bundle of nothing but JSON has a map with no sources: nothing to trace. */
 const traceable = (url: string) => {
@@ -34,13 +51,17 @@ const report = new CoverageReport({
   v8Ignore: false,
   entryFilter: ({ url }: { url: string }) => {
     if (url.startsWith(`${ROOT}src/`)) return ran.suites.add(url).size > 0;
+    if (url === CONFIG || url.startsWith(`${ROOT}prisma/`)) return true;
     return url.startsWith(`${ROOT}.next/standalone/.next/server/`) && traceable(url);
   },
   // Node's own copy of a source map has its paths normalised, which loses the
   // difference `sourcePath` goes by. Without it, the .map file is read instead.
-  onEntry: async (entry: { url: string; fake?: boolean; sourceMap?: unknown }) => {
+  onEntry: async (entry) => {
     // The code tsx ran was not kept, so which lines ran would be a guess.
     if (entry.fake) throw new Error(`${entry.url} was recorded without monocart-coverage-reports/register`);
+    if (entry.url === CONFIG && entry.functions?.[0]?.ranges[0]?.endOffset !== config.code.length) {
+      throw new Error("Next compiles next.config.ts differently now; see the top of this script");
+    }
     if (entry.url.includes("/.next/")) delete entry.sourceMap;
   },
   // Webpack names this app's files "webpack://<name>/./src/…". Next's own
@@ -71,6 +92,11 @@ const report = new CoverageReport({
     },
   },
 });
+
+// The form the register hook keeps the suites' code in.
+const inlineMap = `//# sourceMappingURL=data:application/json;base64,${Buffer.from(config.map).toString("base64")}`;
+writeFileSync("coverage/raw/source-next-config.json",
+              JSON.stringify({ url: CONFIG, source: `${config.code}\n${inlineMap}` }));
 
 await report.addFromDir("coverage/raw");
 await report.generate();

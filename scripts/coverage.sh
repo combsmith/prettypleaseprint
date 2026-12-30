@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# How much of src/ the verification suites run, as coverage/lcov.info for
+# How much of the app the verification suites run, as coverage/lcov.info for
 # SonarCloud (.github/workflows/sonarcloud.yml, docs/development.md "Coverage").
 #
 # There is no unit-test runner to ask. The suites drive a running server, so
@@ -36,14 +36,22 @@ set +a
 mkdir -p "$MODELS_ROOT"
 models="$(cd "$MODELS_ROOT" && pwd)"
 
-PPP_COVERAGE=1 npm run build
+# One script, recorded. By its path rather than `npm run`: the hook that keeps
+# the code tsx ran, without which its line numbers cannot be trusted, has to load
+# after tsx does.
+record() {
+  NODE_V8_COVERAGE="$raw" node_modules/.bin/tsx --import monocart-coverage-reports/register "$1"
+}
+
+# Recorded for next.config.ts, which only runs now.
+PPP_COVERAGE=1 NODE_V8_COVERAGE="$raw" npm run build
 # What the Dockerfile copies beside the bundle, and the source maps, which
 # Next does not trace into it for the middleware.
 cp -R .next/static .next/server .next/standalone/.next/
 cp -R public .next/standalone/
 
 node_modules/.bin/prisma migrate deploy
-npm run db:seed
+record prisma/seed.ts
 
 (
   set -a
@@ -70,23 +78,15 @@ for attempt in $(seq 60); do
   sleep 1
 done
 
-# One suite, recorded. The script itself rather than `npm run`: the hook that
-# keeps the code tsx ran, without which its line numbers cannot be trusted, has
-# to load after tsx does.
-record() {
-  local script
-  script="$(node -p 'require("./package.json").scripts[process.argv[1]].replace(/^tsx /, "")' "$1")"
-  echo "== $1"
-  NODE_V8_COVERAGE="$raw" node_modules/.bin/tsx --import monocart-coverage-reports/register "$script"
-}
-
 # Whether the suites pass is the `verify` gate's to say, against the real image.
 # Here a suite that stops early would lower the figure without a word, so it
 # still has to pass; a second go keeps one lost race from failing the scan.
 for suite in $suites; do
-  record "$suite" || {
+  echo "== $suite"
+  script="$(node -p 'require("./package.json").scripts[process.argv[1]].replace(/^tsx /, "")' "$suite")"
+  record "$script" || {
     echo "::warning title=Coverage::$suite failed once and is being run again"
-    record "$suite"
+    record "$script"
   }
 done
 
