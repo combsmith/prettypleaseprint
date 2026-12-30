@@ -112,9 +112,11 @@ the published images are unchanged), serves that build under Node's own coverage
 recorder, runs every suite `ci.yml` names against it, and maps the result back
 to the lines of `src/`. The code the suites import directly is counted too.
 
-**It empties the database `.env` points at**, as the suites do. It also expects
-Postgres, Mailpit and the stand-ins to be up, and the app's test settings in
-`.env.coverage`; the head of the script says more. CI prepares all of that.
+**`scripts/coverage.sh` is destructive:** it empties the database `.env` points
+at, so point `.env` at a disposable database before running it locally. It also
+expects Postgres, Mailpit and the stand-ins to be up, the app's test settings in
+`.env.coverage`, and other requirements listed in the script's header. CI
+prepares all of that.
 
 The `coverage` job of `sonarcloud.yml` runs it and hands `coverage/lcov.info` to
 the SonarCloud scan, whose quality gate asks for **80 % of the new lines** of a
