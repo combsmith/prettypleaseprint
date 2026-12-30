@@ -248,7 +248,8 @@ page shows:
   next sign-in.
 - **Not a suspended account,** and an admin is not suspended while they are
   one, nor is their password reset from the guest list — that link would let
-  one admin into another's account. Make them a member first.
+  one admin into another's account. Make them a member first. A link they were
+  sent as a member and have not used stops working when they become an admin.
 - **On the audit trail,** as `user.role_changed`, in the same transaction.
 
 Every admin runs the pass and is notified of every request; the first one, by

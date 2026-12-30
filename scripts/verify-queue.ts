@@ -725,20 +725,22 @@ async function main() {
     // One admin suspends Kit while another promotes them. Whichever is second
     // must see the first: a suspended admin has no control on the guest list
     // that brings them back. The first change is held open here until the
-    // app's own request is seen waiting for it, so the order is certain.
+    // app's own request is seen waiting for it, so the order is certain. A
+    // request that answers without waiting has missed it.
     const race = async (first: { role: "admin" } | { banned: true }, second: () => Promise<Response>) => {
       let answer: Promise<Response> | undefined;
+      let answered = false;
       await db.$transaction(async (tx) => {
         await tx.user.update({ where: { id: kit.id }, data: first });
-        answer = second();
+        answer = second().finally(() => { answered = true; });
         for (let i = 0; i < 100; i++) {
           const [{ waiting }] = await db.$queryRaw<[{ waiting: number }]>`
             SELECT count(*)::int AS waiting FROM pg_stat_activity
             WHERE datname = current_database() AND wait_event_type = 'Lock'`;
-          if (waiting > 0) return;
+          if (waiting > 0 || answered) return;
           await new Promise((r) => setTimeout(r, 50));
         }
-        throw new Error("the app's request never met the change held open for it");
+        throw new Error("the app's request neither answered nor met the change held open for it");
       }, { timeout: 15_000 });
       return (await answer!).text();
     };
@@ -753,6 +755,22 @@ async function main() {
     check("and no suspension is claimed on the trail",
           (await db.auditEvent.count({ where: { action: "access.revoked", subject: kit.email } })) === 0);
     await db.user.update({ where: { id: kit.id }, data: { role: "client", banned: false } });
+    // The same for a password link: an admin's is not minted from here, so one
+    // being minted while they are promoted is refused, and one minted before
+    // stops working.
+    const kitReset = (kitList.match(/<form\b[\s\S]*?<\/form>/g) ?? []).findIndex(
+      (f) => f.includes(`value="${kit.id}"`) && !f.includes('name="revoke"') && !f.includes('name="role"'));
+    const kitLinks = () => db.verification.count({ where: { value: kit.id } });
+    const resetSecond = await race({ role: "admin" }, () => ruben.submit(`${APP}/admin/invites`, kitList, kitReset, {}));
+    check("a password link asked for as somebody becomes an admin is refused, and none is left",
+          resetSecond.includes("not reset from here") && (await kitLinks()) === 0, `${await kitLinks()} links`);
+    await db.user.update({ where: { id: kit.id }, data: { role: "client" } });
+    await ruben.submit(`${APP}/admin/invites`, kitList, kitReset, {});
+    const before = await kitLinks();
+    await ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {});
+    check("a password link sent earlier stops working once they are an admin",
+          before === 1 && (await kitNow()).role === "admin" && (await kitLinks()) === 0, `${before} before, ${await kitLinks()} after`);
+    await db.user.update({ where: { id: kit.id }, data: { role: "client" } });
     const promoteSecond = await race({ banned: true }, () => ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {}));
     after = await kitNow();
     check("promoting somebody just suspended is refused", after.role === "client" && after.banned === true, JSON.stringify(after));

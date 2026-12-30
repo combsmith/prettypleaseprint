@@ -19,6 +19,7 @@ import type { Actor } from "@/lib/scope";
  *   - A suspended account is not promoted; it is restored first, on purpose.
  *   - Both directions end the person's sessions. A demoted admin must not keep
  *     the pass open in a tab; a promoted member signs in again and finds it.
+ *   - A password link still open for a promoted member stops working.
  *
  * Two admins demoting each other at the same moment would otherwise leave
  * none, each check having passed before the other's write. So the change runs
@@ -57,6 +58,9 @@ export async function changeRole(actor: Actor, targetId: string, role: "admin" |
 
     await tx.user.update({ where: { id: target.id }, data: { role } });
     await tx.session.deleteMany({ where: { userId: target.id } });
+    // Admins get no password link from the guest list, so one sent while they
+    // were a member goes. A reset row's value is the bare user id.
+    if (role === "admin") await tx.verification.deleteMany({ where: { value: target.id } });
     await tx.auditEvent.create({
       data: await auditRow({
         action: "user.role_changed",
