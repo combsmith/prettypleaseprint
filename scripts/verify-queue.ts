@@ -608,6 +608,15 @@ async function main() {
     await client.raw(`${APP}/admin/invites`, { method: "POST", body: clientTry });
     check("a member cannot make anybody an admin", (await roleOf(sam.id)) === "client");
 
+    // A sign-in older than five minutes is asked for again before anything changes.
+    await db.session.updateMany({ where: { userId: admin.id }, data: { createdAt: new Date(Date.now() - 6 * 60_000) } });
+    const stale = await ruben.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), {});
+    check("making an admin on an older sign-in is sent to confirm it first, and changes nothing",
+          (stale.headers.get("location") ?? "").includes("/reauth") && (await roleOf(sam.id)) === "client",
+          `status ${stale.status} ${stale.headers.get("location")}`);
+    ruben = await signIn(admin);
+    list = await (await ruben.go(`${APP}/admin/invites`)).text();
+
     const promoted = await ruben.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), {});
     check("the owner makes Sam an admin", promoted.status < 400 && (await roleOf(sam.id)) === "admin", `status ${promoted.status}`);
     check("on the audit trail, from member to admin",
@@ -745,7 +754,12 @@ async function main() {
     after = await kitNow();
     check("promoting somebody just suspended is refused", after.role === "client" && after.banned === true, JSON.stringify(after));
     check("and says why too", promoteSecond.includes("Restore their access"));
+    const promoteAgain = await ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), { role: "client" });
+    check("making a member a member changes nothing and says so", (await promoteAgain.text()).includes("already a member"));
     await db.user.delete({ where: { id: kit.id } });
+
+    const gone = await ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {});
+    check("nor can somebody who is gone be made anything", (await gone.text()).includes("No such member"));
 
     // Two admins demoting each other at once must not leave none.
     const [byRuben, bySam] = [roleForm(list, sam.id), roleForm(samList, admin.id)];
