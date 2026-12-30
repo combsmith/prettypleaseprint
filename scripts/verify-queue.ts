@@ -608,7 +608,7 @@ async function main() {
 
     // The admin's rendered form carries the server-action metadata; submitting
     // it with the member's session is what reaches `setMemberRoleAction`.
-    await client.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), { userId: sam.id, role: "admin" });
+    await client.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), {});
     check("a member cannot make anybody an admin", (await roleOf(sam.id)) === "client");
 
     // A sign-in older than five minutes is asked for again before anything changes.
@@ -620,7 +620,7 @@ async function main() {
     ruben = await signIn(admin);
     list = await (await ruben.go(`${APP}/admin/invites`)).text();
 
-    const promoted = await ruben.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), { userId: sam.id, role: "admin" });
+    const promoted = await ruben.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), {});
     check("the owner makes Sam an admin", promoted.status < 400 && (await roleOf(sam.id)) === "admin", `status ${promoted.status}`);
     check("on the audit trail, from member to admin",
           (await db.auditEvent.count({ where: { action: "user.role_changed", actorId: admin.id, subject: sam.email,
@@ -799,8 +799,8 @@ async function main() {
     // Two admins demoting each other at once must not leave none.
     const [byRuben, bySam] = [roleForm(list, sam.id), roleForm(samList, admin.id)];
     await Promise.all([
-      ruben.submit(`${APP}/admin/invites`, list, byRuben, { userId: sam.id, role: "client" }),
-      samB.submit(`${APP}/admin/invites`, samList, bySam, { userId: admin.id, role: "client" }),
+      ruben.submit(`${APP}/admin/invites`, list, byRuben, {}),
+      samB.submit(`${APP}/admin/invites`, samList, bySam, {}),
     ]);
     const left = await db.user.count({ where: { role: "admin", id: { in: [admin.id, sam.id] } } });
     check("two admins demoting each other at once leave exactly one", left === 1, `${left} admins left`);
