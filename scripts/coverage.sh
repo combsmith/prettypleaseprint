@@ -40,7 +40,7 @@ models="$(cd "$MODELS_ROOT" && pwd)"
 # the code tsx ran, without which its line numbers cannot be trusted, has to load
 # after tsx does.
 record() {
-  NODE_V8_COVERAGE="$raw" node_modules/.bin/tsx --import monocart-coverage-reports/register "$1"
+  NODE_V8_COVERAGE="$raw" node_modules/.bin/tsx --import monocart-coverage-reports/register -- "$1"
 }
 
 # Recorded for next.config.ts, which only runs now.
