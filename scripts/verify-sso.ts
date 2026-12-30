@@ -962,8 +962,7 @@ async function main() {
   const resetRows = () => db.verification.count({ where: { value: quinn.id } });
   const quinnLink = await db.account.create({ data: { userId: quinn.id, providerId: "oidc", accountId: "probe|sub-quinn" } });
   const rowsBefore = await resetRows();
-  const tsx = process.env.NODE_V8_COVERAGE ? ["--import", "monocart-coverage-reports/register", "--import", "./scripts/_server-only.mjs"] : ["--import", "./scripts/_server-only.mjs"];
-  const stdout = execFileSync("node_modules/.bin/tsx", [...tsx, "scripts/passwords-off-probe.ts"], {
+  const stdout = execFileSync("node_modules/.bin/tsx", ["--import", "./scripts/_server-only.mjs", "scripts/passwords-off-probe.ts"], {
     encoding: "utf8",
     env: {
       ...process.env, AUTH_METHODS: "oidc", OIDC_ISSUER: STUB, OIDC_CLIENT_ID: "ppp", OIDC_CLIENT_SECRET: "ppp-stub-secret",

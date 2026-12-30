@@ -58,17 +58,7 @@ const report = new CoverageReport({
   // difference `sourcePath` goes by. Without it, the .map file is read instead.
   onEntry: async (entry) => {
     // The code tsx ran was not kept, so which lines ran would be a guess.
-    if (entry.fake) {
-      // Build-time entries (.next/) are always "fake" (not instrumented with register hook).
-      // Exclude compiled src/ artifacts from build, but keep CONFIG for validation below.
-      if (entry.url.startsWith(`${ROOT}.next/`) && entry.url !== CONFIG) {
-        return;
-      }
-      // For non-.next/ entries, fake means register hook was not used - unexpected.
-      if (!entry.url.startsWith(`${ROOT}.next/`)) {
-        throw new Error(`${entry.url} was recorded without monocart-coverage-reports/register`);
-      }
-    }
+    if (entry.fake) throw new Error(`${entry.url} was recorded without monocart-coverage-reports/register`);
     if (entry.url === CONFIG && entry.functions?.[0]?.ranges[0]?.endOffset !== config.code.length) {
       throw new Error("Next compiles next.config.ts differently now; see the top of this script");
     }
