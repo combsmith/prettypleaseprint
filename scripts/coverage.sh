@@ -45,6 +45,19 @@ record() {
 
 # Recorded for next.config.ts, which only runs now.
 PPP_COVERAGE=1 NODE_V8_COVERAGE="$raw" npm run build
+# And for nothing else. The build loads the parts of src/ which that file imports
+# as well, compiled its own way, and the report would lay those line numbers over
+# the code the suites ran.
+node -e '
+  const fs = require("node:fs");
+  for (const name of fs.readdirSync(process.argv[1])) {
+    const file = `${process.argv[1]}/${name}`;
+    const { result } = JSON.parse(fs.readFileSync(file, "utf8"));
+    const kept = result.filter(({ url }) => url.endsWith("/next.config.compiled.js"));
+    if (kept.length > 0) fs.writeFileSync(file, JSON.stringify({ result: kept }));
+    else fs.rmSync(file);
+  }
+' -- "$raw"
 # What the Dockerfile copies beside the bundle, and the source maps, which
 # Next does not trace into it for the middleware.
 cp -R .next/static .next/server .next/standalone/.next/
