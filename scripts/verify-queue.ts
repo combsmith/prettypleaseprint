@@ -605,10 +605,9 @@ async function main() {
     check("an admin's own row is not on their guest list, so there is no control for their own role",
           !list.includes(`value="${admin.id}"`));
 
-    const clientTry = new FormData();
-    clientTry.set("userId", sam.id);
-    clientTry.set("role", "admin");
-    await client.raw(`${APP}/admin/invites`, { method: "POST", body: clientTry });
+    // The admin's rendered form carries the server-action metadata; submitting
+    // it with the member's session is what reaches `setMemberRoleAction`.
+    await client.submit(`${APP}/admin/invites`, list, roleForm(list, sam.id), {});
     check("a member cannot make anybody an admin", (await roleOf(sam.id)) === "client");
 
     // A sign-in older than five minutes is asked for again before anything changes.

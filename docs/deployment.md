@@ -369,15 +369,18 @@ Anybody who helps run the printer can be made an admin on the guest list
 (`/admin/invites`, **Make an admin?** on their row), and made a member again
 the same way. It asks for a fresh sign-in, signs the person out so their next
 sign-in has the new role, and goes on the audit trail. Every admin runs the
-pass and is told about every request; the owner from `ADMIN_EMAIL` is still the
-one the app names. Nobody can change their own role, so there is always at
+pass and is told about every request; the app still names one admin, the
+oldest current one: the owner from `ADMIN_EMAIL` until they are demoted. Nobody can change their own role, so there is always at
 least one admin. The rules are in
 [Authentication](authentication.md#admins-one-to-begin-with-more-by-promotion).
 
 **Before rolling back to v0.5.0 or earlier, make the other admins members
 again.** Those versions expect exactly one admin. With several they still
 start, but notifications go to whichever admin the database returns first,
-and their seed stops a deploy if that is not `ADMIN_EMAIL`.
+and their seed stops a deploy if that is not `ADMIN_EMAIL`. That holds with a
+single admin too: if the one left is not the person `ADMIN_EMAIL` names (the
+owner was demoted), restore the owner as an admin, or set `ADMIN_EMAIL` and
+`ADMIN_NAME` to the remaining admin, before rolling back.
 
 ### There is no object store
 
