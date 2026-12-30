@@ -90,4 +90,20 @@ const nextConfig: NextConfig = {
  */
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
-export default withNextIntl(nextConfig);
+/*
+ * scripts/coverage.sh builds the app with PPP_COVERAGE=1, because a coverage
+ * figure has to be traced from the built server back to the source lines: that
+ * takes source maps, and code that has not been squeezed first. Nothing else
+ * sets it, so every other build, the published image included, gets exactly
+ * the configuration above.
+ */
+const coverageBuild: NextConfig = {
+  ...nextConfig,
+  experimental: { ...nextConfig.experimental, serverSourceMaps: true },
+  webpack: (config) => {
+    config.optimization.minimize = false;
+    return config;
+  },
+};
+
+export default withNextIntl(process.env.PPP_COVERAGE === "1" ? coverageBuild : nextConfig);

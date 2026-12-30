@@ -24,6 +24,7 @@
  */
 import "./_env";
 import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { db } from "../src/lib/db";
@@ -962,7 +963,7 @@ async function main() {
   const resetRows = () => db.verification.count({ where: { value: quinn.id } });
   const quinnLink = await db.account.create({ data: { userId: quinn.id, providerId: "oidc", accountId: "probe|sub-quinn" } });
   const rowsBefore = await resetRows();
-  const stdout = execFileSync("node_modules/.bin/tsx", ["--import", "./scripts/_server-only.mjs", "scripts/passwords-off-probe.ts"], {
+  const stdout = execFileSync(resolve("node_modules/.bin/tsx"), ["--import", "./scripts/_server-only.mjs", "scripts/passwords-off-probe.ts"], {
     encoding: "utf8",
     env: {
       ...process.env, AUTH_METHODS: "oidc", OIDC_ISSUER: STUB, OIDC_CLIENT_ID: "ppp", OIDC_CLIENT_SECRET: "ppp-stub-secret",

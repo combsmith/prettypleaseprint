@@ -47,7 +47,9 @@ change looks like here.
 
 [`.github/required-checks.json`](.github/required-checks.json) declares the first
 two rows as required. Org standard workflows are verbatim copies: change the
-standard, not the copy. Never skip, weaken or exempt a check to get to green.
+standard, not the copy. The one exception is `sonarcloud.yml`, which adds a
+`coverage` job (its header says so and follows the reference in the standard).
+Never skip, weaken or exempt a check to get to green.
 
 ## Local Development Commands
 

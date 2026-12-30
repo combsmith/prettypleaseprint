@@ -11,6 +11,7 @@ import "./_env";
  * DESTRUCTIVE: wipes users and stories. Development database only.
  */
 import { execFileSync } from "node:child_process";
+import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 
 import { db } from "../src/lib/db";
@@ -982,7 +983,7 @@ async function main() {
   await emptyInbox();
   let probeOut = "";
   try {
-    probeOut = execFileSync("node_modules/.bin/tsx", ["--import", "./scripts/_server-only.mjs", "scripts/mail-locale-probe.ts"], {
+    probeOut = execFileSync(resolve("node_modules/.bin/tsx"), ["--import", "./scripts/_server-only.mjs", "scripts/mail-locale-probe.ts"], {
       encoding: "utf8",
       env: { ...process.env, SMTP_URL: MAILPIT_SMTP, MAILPIT_URL: MAILPIT,
              PROBE_STORY_ID: String(mailed.id), PROBE_RECIPIENTS: `${ayla.id},${admin.id}`, PROBE_ACTOR_ID: "somebody-else" },
