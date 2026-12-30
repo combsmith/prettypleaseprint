@@ -75,7 +75,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
 
       # The stack `verify` raises, from the same compose files and with the same
       # kind of throwaway credentials, except for the app: that runs on the

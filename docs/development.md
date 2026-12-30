@@ -112,6 +112,10 @@ the published images are unchanged), serves that build under Node's own coverage
 recorder, runs every suite `ci.yml` names against it, and maps the result back
 to the lines of `src/`. The code the suites import directly is counted too.
 
+**It empties the database `.env` points at**, as the suites do. It also expects
+Postgres, Mailpit and the stand-ins to be up, and the app's test settings in
+`.env.coverage`; the head of the script says more. CI prepares all of that.
+
 The `coverage` job of `sonarcloud.yml` runs it and hands `coverage/lcov.info` to
 the SonarCloud scan, whose quality gate asks for **80 % of the new lines** of a
 pull request. The scan fails if the report is missing or has nothing in it.
@@ -122,7 +126,7 @@ What the number means:
 - It is what the **server** ran. A client component counts for the part that is
   rendered on the server; its event handlers and effects run in a browser, are
   not recorded, and show as uncovered even when `verify:passkey` clicks them.
-- The suites and their stand-ins are left out of the count
+- The suites, their stand-ins and the report writer are left out of the count
   (`sonar.coverage.exclusions`). The other scripts are in it, uncovered.
 
 It is a measurement, not a gate on behaviour: `verify` is that, against the real

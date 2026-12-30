@@ -17,12 +17,12 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 for file in .env .env.coverage; do
-  [ -f "$file" ] || { echo "coverage: $file is missing; see the head of this script" >&2; exit 1; }
+  [[ -f "$file" ]] || { echo "coverage: $file is missing; see the head of this script" >&2; exit 1; }
 done
 
 # The list CI runs, read from CI, so a suite added there is counted here.
 suites="$(grep -oE 'npm run (verify|probe):[a-z-]+' .github/workflows/ci.yml | awk '{ print $3 }')"
-[ -n "$suites" ] || { echo "coverage: found no suites in ci.yml" >&2; exit 1; }
+[[ -n "$suites" ]] || { echo "coverage: found no suites in ci.yml" >&2; exit 1; }
 
 rm -rf coverage .next
 mkdir -p coverage/raw
@@ -42,7 +42,7 @@ PPP_COVERAGE=1 npm run build
 cp -R .next/static .next/server .next/standalone/.next/
 cp -R public .next/standalone/
 
-npx prisma migrate deploy
+node_modules/.bin/prisma migrate deploy
 npm run db:seed
 
 (
@@ -60,13 +60,13 @@ server=$!
 stop() {
   local status=$?
   kill "$server" 2>/dev/null || true
-  [ "$status" -eq 0 ] || tail -n 200 coverage/server.log
+  [[ "$status" -eq 0 ]] || tail -n 200 coverage/server.log
 }
 trap stop EXIT
 
 for attempt in $(seq 60); do
   curl -fsS -m 3 http://localhost:3000/api/health >/dev/null 2>&1 && break
-  [ "$attempt" -lt 60 ] || { echo "coverage: the app never became healthy" >&2; exit 1; }
+  [[ "$attempt" -lt 60 ]] || { echo "coverage: the app never became healthy" >&2; exit 1; }
   sleep 1
 done
 

@@ -16,3 +16,7 @@ register(
         " return next(specifier, context); }",
     ),
 );
+
+// Under scripts/coverage.sh the scripts started this way are recorded too, and
+// this is the one place that is loaded after tsx in each of them.
+if (process.env.NODE_V8_COVERAGE) await import("monocart-coverage-reports/register");

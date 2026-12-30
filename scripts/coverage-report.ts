@@ -2,11 +2,11 @@
  * Turns the raw V8 coverage that scripts/coverage.sh collects into
  * coverage/lcov.info, line by line against the files in src/.
  *
- * It fails rather than write a report it cannot stand behind. SonarCloud only
+ * It fails rather than leave a report it cannot stand behind. SonarCloud only
  * logs a warning for a missing or empty one and then shows 0 %, which reads
  * like a finding about the code instead of a broken step.
  */
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -22,9 +22,9 @@ const traceable = (url: string) => {
   return existsSync(map) && JSON.parse(readFileSync(map, "utf8")).sources.length > 0;
 };
 
-// The two places that run src/: the built server, and the suites that import a
-// module from it directly.
-const ran = { server: 0, suites: 0 };
+// The files of src/ seen in the two places that run them: the built server, and
+// the suites that import a module directly.
+const ran = { server: new Set<string>(), suites: new Set<string>() };
 
 const report = new CoverageReport({
   outputDir: "coverage",
@@ -33,20 +33,23 @@ const report = new CoverageReport({
   // No comment in the code can take lines out of the count.
   v8Ignore: false,
   entryFilter: ({ url }: { url: string }) => {
-    if (url.startsWith(`${ROOT}src/`)) return ++ran.suites > 0;
-    if (url.startsWith(`${ROOT}.next/standalone/.next/server/`) && traceable(url)) return ++ran.server > 0;
-    return false;
+    if (url.startsWith(`${ROOT}src/`)) return ran.suites.add(url).size > 0;
+    return url.startsWith(`${ROOT}.next/standalone/.next/server/`) && traceable(url);
   },
   // Node's own copy of a source map has its paths normalised, which loses the
   // difference `sourcePath` goes by. Without it, the .map file is read instead.
-  onEntry: async (entry: { url: string; sourceMap?: unknown }) => {
+  onEntry: async (entry: { url: string; fake?: boolean; sourceMap?: unknown }) => {
+    // The code tsx ran was not kept, so which lines ran would be a guess.
+    if (entry.fake) throw new Error(`${entry.url} was recorded without monocart-coverage-reports/register`);
     if (entry.url.includes("/.next/")) delete entry.sourceMap;
   },
   // Webpack names this app's files "webpack://<name>/./src/…". Next's own
   // bundled files are "webpack://<name>/../../src/…" and must not land on ours.
   sourcePath: (path, info) => {
     if (!info.url?.startsWith("webpack://")) return path;
-    return /^webpack:\/\/[^/]+\/\.\/(src\/[^?]+)/.exec(info.url)?.[1] ?? `bundled/${path}`;
+    const own = /^webpack:\/\/[^/]+\/\.\/(src\/[^?]+)/.exec(info.url)?.[1];
+    if (own && SOURCES.includes(own)) ran.server.add(own);
+    return own ?? `bundled/${path}`;
   },
   sourceFilter: (path: string) => SOURCES.includes(path),
   // A file nothing ever loaded still counts, with every line uncovered.
@@ -78,9 +81,14 @@ const lines = [...lcov.matchAll(/^DA:\d+,(\d+)/gm)];
 const covered = lines.filter((match) => match[1] !== "0").length;
 console.info(
   `${covered} of ${lines.length} lines covered (${((100 * covered) / lines.length).toFixed(1)} %) in ${files.length} of ${SOURCES.length} files;` +
-    ` read from ${ran.server} server bundles and ${ran.suites} modules the suites imported`,
+    ` ${ran.server.size} of them seen in the server, ${ran.suites.size} imported by the suites`,
 );
 // Every file, and no other: a file missing here would vanish from the figure.
 const wrong = [...files.filter((file) => !SOURCES.includes(file)), ...SOURCES.filter((file) => !files.includes(file))];
-if (wrong.length > 0) throw new Error(`the report names, or is missing, the wrong files: ${wrong.join(", ")}`);
-if (!ran.server || !ran.suites || !covered) throw new Error("no coverage came from the server, or none from the suites");
+let problem = "";
+if (wrong.length > 0) problem = `it names, or is missing, the wrong files: ${wrong.join(", ")}`;
+else if (!ran.server.size || !ran.suites.size || !covered) problem = "nothing came from the server, or nothing from the suites";
+if (problem) {
+  rmSync("coverage/lcov.info");
+  throw new Error(`the coverage report is not usable: ${problem}`);
+}
