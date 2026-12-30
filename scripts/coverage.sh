@@ -105,6 +105,8 @@ done
 
 # The recorder writes its file as the process leaves, so wait for that.
 kill -TERM "$server"
-wait "$server"
+# Its exit status after SIGTERM is Next's to choose; the report check below is
+# what says whether the recording is whole.
+wait "$server" || true
 
 node_modules/.bin/tsx scripts/coverage-report.ts

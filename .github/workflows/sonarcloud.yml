@@ -97,6 +97,8 @@ jobs:
           # Before compose does it, as root.
           mkdir -p data/uploads
           mapfile -t services < <("${compose[@]}" config --services | grep -vxE 'app|migrate')
+          # An empty list would start every service, the app and migrate too.
+          [[ "${#services[@]}" -gt 0 ]] || { echo "::error::compose lists no stand-in services"; exit 1; }
           "${compose[@]}" up -d --no-deps --wait "${services[@]}"
           # The app's settings name the stand-ins as the compose network does.
           echo "127.0.0.1 ${services[*]}" | sudo tee -a /etc/hosts
