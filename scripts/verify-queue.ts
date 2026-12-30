@@ -10,7 +10,7 @@ import "./_env";
  *
  * DESTRUCTIVE: wipes users and stories. Development database only.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 
@@ -690,6 +690,26 @@ async function main() {
     check("and still refuses an ADMIN_EMAIL that names nobody here",
           stranger.includes("ADMIN_EMAIL names nobody") && !(await db.user.findUnique({ where: { email: "nobody@office.example" } })),
           stranger.slice(-300));
+
+    // ADMIN_EMAIL naming a member (a demoted owner, say): the seed leaves them
+    // one. It must not call them the owner either, nor print a link that sets
+    // their password into the log of every deploy.
+    const kit = await db.user.create({
+      data: { email: "kit@office.example", name: "Kit Moss", initials: "KI",
+              role: "client", emailVerified: true, invitedById: admin.id },
+    });
+    const asMember = spawnSync("node_modules/.bin/tsx", ["prisma/seed.ts"], {
+      encoding: "utf8", env: { ...process.env, ADMIN_EMAIL: kit.email, ADMIN_NAME: "Somebody Else" },
+    });
+    check("a seed whose ADMIN_EMAIL names a member runs, and leaves them a member under their own name",
+          asMember.status === 0 && asMember.stderr.includes("is a member here") &&
+            (await roleOf(kit.id)) === "client" &&
+            (await db.user.findUniqueOrThrow({ where: { id: kit.id } })).name === "Kit Moss",
+          asMember.stderr.slice(-300));
+    check("it does not call them the printer owner", !asMember.stdout.includes("Printer owner ready"), asMember.stdout.slice(0, 200));
+    check("nor mint a link that sets their password",
+          !asMember.stdout.includes("/set-password?token=") && (await db.verification.count({ where: { value: kit.id } })) === 0);
+    await db.user.delete({ where: { id: kit.id } });
 
     // Two admins demoting each other at once must not leave none.
     const [byRuben, bySam] = [roleForm(list, sam.id), roleForm(samList, admin.id)];

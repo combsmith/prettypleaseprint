@@ -1,5 +1,5 @@
 /**
- * Bootstraps the single admin — the printer owner.
+ * Bootstraps the first admin — the printer owner.
  *
  * This is the one account that is not created by an invitation, because
  * somebody has to be able to send the first one. It is written straight
@@ -82,7 +82,7 @@ async function main() {
     admin = await db.user.update({ where: { id: named.id }, data: { name, initials: initialsFor(name) } });
   }
 
-  console.info(`Printer owner ready: ${admin.name} <${admin.email}>`);
+  if (admin.role === "admin") console.info(`Printer owner ready: ${admin.name} <${admin.email}>`);
 
   // The default benefits (tip options). Idempotent and non-destructive: an
   // upsert per label with an empty update, so a re-run (the migrator runs the
@@ -104,6 +104,10 @@ async function main() {
     });
   }
   console.info(`Benefits ready: ${DEFAULT_BENEFITS.length} default tip(s) present.`);
+
+  // The rest is the owner's way in. A member has theirs already, and a link that
+  // sets their password does not belong in the log of every deploy.
+  if (admin.role !== "admin") return;
 
   // Where local sign-in is off there is no password to set, and the link below
   // would lead to a page that says so. The owner gets in through the provider —
