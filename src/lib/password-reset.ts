@@ -94,6 +94,8 @@ export async function readResetToken(token: string) {
  * actually set, which is what "single use" was ever meant to mean.
  *
  * The expiry is the original one, so this extends nothing.
+ *
+ * Not put back for a member promoted since the link was minted (see below).
  */
 export async function restorePasswordSetupLink(
   token: string,
@@ -106,9 +108,27 @@ export async function restorePasswordSetupLink(
     // promotion under way. A link put back after it would let an old member's
     // link set the new admin's password; after it commits the role is read
     // fresh here and the link stays gone.
-    const [row] = await tx.$queryRaw<Array<{ role: string }>>`
-      SELECT "role"::text FROM "user" WHERE "id" = ${userId} FOR UPDATE`;
-    if (row?.role !== "client") return;
+    const [row] = await tx.$queryRaw<Array<{ role: string; email: string }>>`
+      SELECT "role"::text, "email" FROM "user" WHERE "id" = ${userId} FOR UPDATE`;
+    if (!row) return;
+    // An admin keeps the link only if they were always one: the seeded owner's
+    // first password is set through exactly this link. A promotion leaves a
+    // `user.role_changed` row, written in the transaction that dropped their
+    // member links; one dated after this link was minted means it is the old
+    // member's, and it stays gone.
+    if (row.role !== "client") {
+      const mintedAt = new Date(expiresAt.getTime() - RESET_TTL_MINUTES * 60_000);
+      const promoted = await tx.auditEvent.findFirst({
+        where: {
+          action: "user.role_changed",
+          subject: row.email,
+          at: { gte: mintedAt },
+          detail: { path: ["to"], equals: "admin" },
+        },
+        select: { id: true },
+      });
+      if (promoted) return;
+    }
 
     const stillThere = await tx.verification.findFirst({
       where: { identifier },
