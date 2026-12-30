@@ -101,11 +101,21 @@ export async function restorePasswordSetupLink(
   expiresAt: Date,
 ): Promise<void> {
   const identifier = resetIdentifier(token);
-  const stillThere = await db.verification.findFirst({
-    where: { identifier },
-    select: { id: true },
-  });
-  if (stillThere) return;
+  await db.$transaction(async (tx) => {
+    // Lock the person's row, as `changeRole` does, so this waits for a
+    // promotion under way. A link put back after it would let an old member's
+    // link set the new admin's password; after it commits the role is read
+    // fresh here and the link stays gone.
+    const [row] = await tx.$queryRaw<Array<{ role: string }>>`
+      SELECT "role"::text FROM "user" WHERE "id" = ${userId} FOR UPDATE`;
+    if (row?.role !== "client") return;
 
-  await db.verification.create({ data: { identifier, value: userId, expiresAt } });
+    const stillThere = await tx.verification.findFirst({
+      where: { identifier },
+      select: { id: true },
+    });
+    if (stillThere) return;
+
+    await tx.verification.create({ data: { identifier, value: userId, expiresAt } });
+  });
 }

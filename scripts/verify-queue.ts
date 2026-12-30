@@ -16,6 +16,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { db } from "../src/lib/db";
 import { clientIpFrom, ipSource } from "../src/lib/client-ip";
+import { restorePasswordSetupLink } from "../src/lib/password-reset";
 import { BOARD, nextStatus, storyRef as storyRefOf } from "../src/lib/scope";
 import { CONTRIBUTORS } from "../src/lib/contributors";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
@@ -769,6 +770,18 @@ async function main() {
     await ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {});
     check("a password link sent earlier stops working once they are an admin",
           before === 1 && (await kitNow()).role === "admin" && (await kitLinks()) === 0, `${before} before, ${await kitLinks()} after`);
+    await db.user.update({ where: { id: kit.id }, data: { role: "client" } });
+    // A link put back after a failed password (the breach check) must not
+    // outlive a promotion that lands first: the restore waits for it, reads the
+    // role fresh, and leaves the link gone.
+    let restored: Promise<void> | undefined;
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: kit.id }, data: { role: "admin" } });
+      restored = restorePasswordSetupLink("restore-race-token", kit.id, new Date(Date.now() + 600_000));
+      await new Promise((r) => setTimeout(r, 500));
+    }, { timeout: 15_000 });
+    await restored;
+    check("a link restored while they are made an admin is not put back", (await kitLinks()) === 0, `${await kitLinks()} links`);
     await db.user.update({ where: { id: kit.id }, data: { role: "client" } });
     const promoteSecond = await race({ banned: true }, () => ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {}));
     after = await kitNow();
