@@ -79,7 +79,7 @@ export async function readResetToken(token: string) {
 
   const user = await db.user.findUnique({
     where: { id: row.value },
-    select: { id: true, email: true, name: true, username: true },
+    select: { id: true, email: true, name: true, username: true, role: true },
   });
   return user ? { user, expiresAt: row.expiresAt } : null;
 }
@@ -95,40 +95,21 @@ export async function readResetToken(token: string) {
  *
  * The expiry is the original one, so this extends nothing.
  *
- * Not put back for a member promoted since the link was minted (see below).
+ * Unless their role changed after the link was read: a promotion withdraws a
+ * member's link (`changeRole`), and this must not bring it back. An admin whose
+ * role is what it was, the seeded owner on their first password, keeps theirs.
  */
 export async function restorePasswordSetupLink(
   token: string,
-  userId: string,
+  user: { id: string; role: string },
   expiresAt: Date,
 ): Promise<void> {
   const identifier = resetIdentifier(token);
   await db.$transaction(async (tx) => {
-    // Lock the person's row, as `changeRole` does, so this waits for a
-    // promotion under way. A link put back after it would let an old member's
-    // link set the new admin's password; after it commits the role is read
-    // fresh here and the link stays gone.
-    const [row] = await tx.$queryRaw<Array<{ role: string; email: string }>>`
-      SELECT "role"::text, "email" FROM "user" WHERE "id" = ${userId} FOR UPDATE`;
-    if (!row) return;
-    // An admin keeps the link only if they were always one: the seeded owner's
-    // first password is set through exactly this link. A promotion leaves a
-    // `user.role_changed` row, written in the transaction that dropped their
-    // member links; one dated after this link was minted means it is the old
-    // member's, and it stays gone.
-    if (row.role !== "client") {
-      const mintedAt = new Date(expiresAt.getTime() - RESET_TTL_MINUTES * 60_000);
-      const promoted = await tx.auditEvent.findFirst({
-        where: {
-          action: "user.role_changed",
-          subject: row.email,
-          at: { gte: mintedAt },
-          detail: { path: ["to"], equals: "admin" },
-        },
-        select: { id: true },
-      });
-      if (promoted) return;
-    }
+    // The lock waits for a role change under way; a later one finds the link.
+    const [now] = await tx.$queryRaw<Array<{ role: string }>>`
+      SELECT "role"::text FROM "user" WHERE "id" = ${user.id} FOR UPDATE`;
+    if (now?.role !== user.role) return;
 
     const stillThere = await tx.verification.findFirst({
       where: { identifier },
@@ -136,6 +117,6 @@ export async function restorePasswordSetupLink(
     });
     if (stillThere) return;
 
-    await tx.verification.create({ data: { identifier, value: userId, expiresAt } });
+    await tx.verification.create({ data: { identifier, value: user.id, expiresAt } });
   });
 }

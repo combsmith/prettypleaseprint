@@ -370,8 +370,8 @@ Anybody who helps run the printer can be made an admin on the guest list
 the same way. It asks for a fresh sign-in, signs the person out so their next
 sign-in has the new role, and goes on the audit trail. Every admin runs the
 pass and is told about every request; the app still names one admin, the
-oldest current one: the owner from `ADMIN_EMAIL` until they are demoted. Nobody can change their own role, so there is always at
-least one admin. The rules are in
+oldest current one: the owner from `ADMIN_EMAIL` until they are demoted. Nobody
+can change their own role, so there is always at least one admin. The rules are in
 [Authentication](authentication.md#admins-one-to-begin-with-more-by-promotion).
 
 **Before rolling back to v0.5.0 or earlier, make the other admins members

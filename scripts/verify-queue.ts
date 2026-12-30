@@ -771,23 +771,18 @@ async function main() {
     check("a password link sent earlier stops working once they are an admin",
           before === 1 && (await kitNow()).role === "admin" && (await kitLinks()) === 0, `${before} before, ${await kitLinks()} after`);
     await db.user.update({ where: { id: kit.id }, data: { role: "client" } });
-    // A link put back after a failed password (the breach check) must not
-    // outlive a promotion that lands first: the restore waits for it, reads the
-    // role fresh, and leaves the link gone.
-    let restored: Promise<void> | undefined;
-    await db.$transaction(async (tx) => {
-      await tx.user.update({ where: { id: kit.id }, data: { role: "admin" } });
-      await tx.auditEvent.create({ data: { action: "user.role_changed", subject: kit.email, detail: { from: "client", to: "admin" } } });
-      restored = restorePasswordSetupLink("restore-race-token", kit.id, new Date(Date.now() + 600_000));
-      await new Promise((r) => setTimeout(r, 500));
-    }, { timeout: 15_000 });
-    await restored;
-    check("a link restored while they are made an admin is not put back", (await kitLinks()) === 0, `${await kitLinks()} links`);
-    await db.auditEvent.deleteMany({ where: { action: "user.role_changed", subject: kit.email } });
-    // The seeded owner is an admin with no promotion on record: their setup link is put back.
-    await db.user.update({ where: { id: kit.id }, data: { role: "admin" } });
-    await restorePasswordSetupLink("restore-seed-token", kit.id, new Date(Date.now() + 600_000));
-    check("an admin who was never promoted gets a refused setup link back", (await kitLinks()) === 1, `${await kitLinks()} links`);
+    // A password that is refused puts its link back. Not when the person was
+    // made an admin meanwhile: that withdrew it. An admin whose role has not
+    // changed, the seeded owner on their first password, does get it back.
+    const soon = new Date(Date.now() + 600_000);
+    await race({ role: "admin" }, async () => {
+      await restorePasswordSetupLink("restore-as-member", { id: kit.id, role: "client" }, soon);
+      return new Response();
+    });
+    check("a refused password does not bring back the link of somebody made an admin meanwhile",
+          (await kitLinks()) === 0, `${await kitLinks()} links`);
+    await restorePasswordSetupLink("restore-as-admin", { id: kit.id, role: "admin" }, soon);
+    check("an admin whose role has not changed gets theirs back", (await kitLinks()) === 1, `${await kitLinks()} links`);
     await db.verification.deleteMany({ where: { value: kit.id } });
     await db.user.update({ where: { id: kit.id }, data: { role: "client" } });
     const promoteSecond = await race({ banned: true }, () => ruben.submit(`${APP}/admin/invites`, kitList, roleForm(kitList, kit.id), {}));
