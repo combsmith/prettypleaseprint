@@ -83,7 +83,7 @@ done
 # still has to pass; a second go keeps one lost race from failing the scan.
 for suite in $suites; do
   echo "== $suite"
-  script="$(node -p 'require("./package.json").scripts[process.argv[1]].replace(/^tsx /, "")' "$suite")"
+  script="$(node -p 'require("./package.json").scripts[process.argv[1]].replace(/^tsx /, "")' -- "$suite")"
   record "$script" || {
     echo "::warning title=Coverage::$suite failed once and is being run again"
     record "$script"
