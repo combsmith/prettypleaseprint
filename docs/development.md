@@ -90,7 +90,7 @@ broken overlay fails in CI rather than on the NAS. (It used to have a second
 reason — `services:` cannot override a container's command, which MinIO needed —
 and that one left with the object store.)
 
-Two more workflows:
+Two more workflows (and [`sonarcloud.yml`](#coverage)):
 
 - **`release-images.yml`** — every merge to main builds `ppp-app`,
   `ppp-migrate` and `ppp-storage-migrate` (the one-shot that copies models out of
@@ -102,6 +102,31 @@ Two more workflows:
   database, over the repo *and* the published images. This closes the gap the
   PR gate cannot: a CVE published after the last commit still lands in the
   committed lockfile and in the base layers already running on the NAS.
+
+### Coverage
+
+There is no unit-test runner here to ask for a coverage figure, so
+`scripts/coverage.sh` records what the suites make the app do. It builds the app
+with source maps (`PPP_COVERAGE=1`, which nothing else sets: a normal build and
+the published images are unchanged), serves that build under Node's own coverage
+recorder, runs every suite `ci.yml` names against it, and maps the result back
+to the lines of `src/`. The code the suites import directly is counted too.
+
+The `coverage` job of `sonarcloud.yml` runs it and hands `coverage/lcov.info` to
+the SonarCloud scan, whose quality gate asks for **80 % of the new lines** of a
+pull request. The scan fails if the report is missing or has nothing in it.
+
+What the number means:
+
+- Every file in `src/` is in it. One that nothing ran counts as uncovered.
+- It is what the **server** ran. A client component counts for the part that is
+  rendered on the server; its event handlers and effects run in a browser, are
+  not recorded, and show as uncovered even when `verify:passkey` clicks them.
+- The suites and their stand-ins are left out of the count
+  (`sonar.coverage.exclusions`). The other scripts are in it, uncovered.
+
+It is a measurement, not a gate on behaviour: `verify` is that, against the real
+image. A suite that fails here is run once more before the job fails.
 
 ### What GitHub enforces
 

@@ -37,6 +37,10 @@
 #     analysis was uploaded (the scanner CLI download is occasionally flaky);
 #     a gate failure is never retried, and a final step fails the job on it
 #   • SHA-pin every third-party action (never a tag/branch)
+#
+# THIS REPO differs from the template in one way: the `coverage` job, and the
+# steps in `sonarcloud` that insist on its report. It follows the reference in
+# combsmith/.github/.github/workflows/sonarcloud.yml.
 # ─────────────────────────────────────────────────────────────────────────────
 name: SonarCloud Analysis
 
@@ -53,18 +57,104 @@ on:
 permissions: {}
 
 jobs:
+  # Runs the revision's own code, so it gets NO secrets; the report reaches the
+  # scan below as an artifact. CI's `verify` tests the real image; this measures,
+  # on a build of its own (scripts/coverage.sh says how and why).
+  coverage:
+    name: SonarCloud coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # The stack `verify` raises, from the same compose files and with the same
+      # kind of throwaway credentials, except for the app: that runs on the
+      # runner, where its coverage can be read. Its settings are taken from the
+      # compose files too, so there is no second copy to fall behind.
+      - name: Raise what the app and the suites talk to
+        run: |
+          set -euo pipefail
+          cp .env.docker.example .env.docker
+          {
+            echo "BETTER_AUTH_SECRET=$(openssl rand -base64 32)"
+            echo "DB_PASSWORD=$(openssl rand -hex 24)"
+            echo "ADMIN_EMAIL=ci-admin@example.test"
+            echo "ADMIN_NAME=Ruben Haas"
+          } >> .env.docker
+          compose=(docker compose --env-file .env.docker -f docker-compose.prod.yml
+            -f docker-compose.test.yml --profile mailcatcher)
+
+          # Before compose does it, as root.
+          mkdir -p data/uploads
+          mapfile -t services < <("${compose[@]}" config --services | grep -vxE 'app|migrate')
+          "${compose[@]}" up -d --no-deps --wait "${services[@]}"
+          # The app's settings name the stand-ins as the compose network does.
+          echo "127.0.0.1 ${services[*]}" | sudo tee -a /etc/hosts
+
+          "${compose[@]}" config --format json |
+            jq -er '.services.app.environment | to_entries[] | "\(.key)=\(.value | tostring | @sh)"' > .env.coverage
+          npm run env:container
+
+      - name: Run the suites and write the report
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: scripts/coverage.sh
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sonar-coverage
+          path: coverage/lcov.info
+          if-no-files-found: error
+          retention-days: 1
+
   sonarcloud:
     name: SonarCloud
+    needs: coverage
+    # Run even when coverage failed: a skipped required job reports success, so
+    # this job has to run and fail on a bad coverage result instead.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
     steps:
+      - name: Require a successful coverage job
+        if: ${{ needs.coverage.result != 'success' }}
+        env:
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+        run: |
+          echo "::error::The coverage job finished with result '${COVERAGE_RESULT}'; see the 'SonarCloud coverage' job."
+          exit 1
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Download coverage report
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sonar-coverage
+          path: coverage
+      # The scanner only warns about a report it cannot find, so look where it
+      # is going to look.
+      - name: Require the report where the scanner reads it
+        run: |
+          report="$(sed -n 's/^sonar\.javascript\.lcov\.reportPaths=//p' sonar-project.properties)"
+          if ! grep -qsE '^DA:[0-9]+,[1-9]' "$report"; then
+            echo "::error::No coverage in '${report}', the path sonar-project.properties names."
+            exit 1
+          fi
       - name: Set up JDK 21
         id: setup_java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0

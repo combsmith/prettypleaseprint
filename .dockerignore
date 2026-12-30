@@ -6,6 +6,7 @@ node_modules
 !.env.example
 data/
 storage/
+coverage/
 *.log
 *.tsbuildinfo
 README.md
