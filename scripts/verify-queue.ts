@@ -20,6 +20,9 @@ import { BOARD, nextStatus, storyRef as storyRefOf } from "../src/lib/scope";
 import { CONTRIBUTORS } from "../src/lib/contributors";
 import { ensureCredentials, signInWithPassword, usernameFor } from "./_accounts";
 
+// An absolute path, so running the seed never depends on PATH resolution.
+const TSX = resolve(process.cwd(), "node_modules/.bin/tsx");
+
 const APP = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
 let passed = 0;
@@ -683,7 +686,7 @@ async function main() {
     // co-admin must not make it fail — a deploy would stop at the migrator.
     const seed = (email: string) => {
       try {
-        execFileSync("node_modules/.bin/tsx", ["prisma/seed.ts"], {
+        execFileSync(TSX, ["prisma/seed.ts"], {
           encoding: "utf8",
           env: { ...process.env, ADMIN_EMAIL: email, ADMIN_NAME: admin.name },
           stdio: ["ignore", "pipe", "pipe"],
@@ -707,7 +710,7 @@ async function main() {
       data: { email: "kit@office.example", name: "Kit Moss", initials: "KI",
               role: "client", emailVerified: true, invitedById: admin.id },
     });
-    const asMember = spawnSync("node_modules/.bin/tsx", ["prisma/seed.ts"], {
+    const asMember = spawnSync(TSX, ["prisma/seed.ts"], {
       encoding: "utf8", env: { ...process.env, ADMIN_EMAIL: kit.email, ADMIN_NAME: "Somebody Else" },
     });
     check("a seed whose ADMIN_EMAIL names a member runs, and leaves them a member under their own name",

@@ -159,6 +159,13 @@ export async function resetPasswordAction(
     // live link, and the older one is the likelier to have gone astray.
     await revokePasswordSetupLinks(target.id);
     url = await issuePasswordSetupUrl(target.id);
+    // The role read above is a snapshot: a promotion may have committed since.
+    // Look again now the link exists, and take it back if they are an admin.
+    const now = await db.user.findUnique({ where: { id: target.id }, select: { role: true } });
+    if (!now || now.role === "admin") {
+      await revokePasswordSetupLinks(target.id);
+      return { error: "An admin's password is not reset from here." };
+    }
   } catch (error) {
     console.error("password reset failed", error);
     return { error: "That link could not be created. Try again." };
