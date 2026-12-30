@@ -982,7 +982,8 @@ async function main() {
   await emptyInbox();
   let probeOut = "";
   try {
-    probeOut = execFileSync("node_modules/.bin/tsx", ["--import", "./scripts/_server-only.mjs", "scripts/mail-locale-probe.ts"], {
+    const tsx = process.env.NODE_V8_COVERAGE ? ["--import", "monocart-coverage-reports/register", "--import", "./scripts/_server-only.mjs"] : ["--import", "./scripts/_server-only.mjs"];
+    probeOut = execFileSync("node_modules/.bin/tsx", [...tsx, "scripts/mail-locale-probe.ts"], {
       encoding: "utf8",
       env: { ...process.env, SMTP_URL: MAILPIT_SMTP, MAILPIT_URL: MAILPIT,
              PROBE_STORY_ID: String(mailed.id), PROBE_RECIPIENTS: `${ayla.id},${admin.id}`, PROBE_ACTOR_ID: "somebody-else" },

@@ -105,6 +105,11 @@ Two more workflows (and [`sonarcloud.yml`](#coverage)):
 
 ### Coverage
 
+**`scripts/coverage.sh` is destructive:** it empties the database `.env` points
+at. Run it only on a development database, not against production or a database
+holding other data. It also expects Postgres, Mailpit and the stand-ins to be up,
+and needs `.env.coverage` with the app's test settings. CI prepares all of that.
+
 There is no unit-test runner here to ask for a coverage figure, so
 `scripts/coverage.sh` records what the suites make the app do. It builds the app
 with source maps (`PPP_COVERAGE=1`, which nothing else sets: a normal build and
@@ -112,12 +117,6 @@ the published images are unchanged), serves that build under Node's own coverage
 recorder, runs every suite `ci.yml` names against it, and maps the result back
 to the lines of `src/`, `prisma/` and `next.config.ts`. The code the
 suites import directly is counted too.
-
-**`scripts/coverage.sh` is destructive:** it empties the database `.env` points
-at, so point `.env` at a disposable database before running it locally. It also
-expects Postgres, Mailpit and the stand-ins to be up, the app's test settings in
-`.env.coverage`, and other requirements listed in the script's header. CI
-prepares all of that.
 
 The `coverage` job of `sonarcloud.yml` runs it and hands `coverage/lcov.info` to
 the SonarCloud scan, whose quality gate asks for **80 % of the new lines** of a
