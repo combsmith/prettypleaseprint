@@ -803,14 +803,15 @@ export async function changeStoryPriority(actor: Actor, id: number, rawPriority:
     data: { priority: priority as Prisma.StoryUpdateInput["priority"] },
   });
 
-  // The other side, the same direction a comment travels.
+  // The other side, the same direction a comment travels. On an admin's own
+  // ticket the other side is the other admins (#129).
   const priorityMessage = {
     actorId: actor.id,
     storyId: story.id,
     message: { key: "storyPriority", values: { actor: firstName(actor.name), title: story.title, priority } },
   } as const;
-  if (actor.role !== "admin") await notifyAdmins(priorityMessage, { skipActor: true });
-  else if (story.uploaderId !== actor.id) await notify({ ...priorityMessage, recipientId: story.uploaderId });
+  if (actor.role !== "admin" || story.uploaderId === actor.id) await notifyAdmins(priorityMessage, { skipActor: true });
+  else await notify({ ...priorityMessage, recipientId: story.uploaderId });
 
   await record({
     action: "story.priority_changed",
@@ -879,14 +880,15 @@ export async function addComment(actor: Actor, id: number, rawBody: unknown) {
   });
 
   // Whoever is not the author. An admin writing tells the uploader; a client
-  // writing tells everyone who runs the printer.
+  // writing tells everyone who runs the printer — and so does an admin writing
+  // on a ticket of their own, where they are the one asking (#129).
   const commentMessage = {
     actorId: actor.id,
     storyId: story.id,
     message: { key: "storyCommented", values: { actor: firstName(actor.name), title: story.title } },
   } as const;
-  if (actor.role !== "admin") await notifyAdmins(commentMessage, { skipActor: true });
-  else if (story.uploaderId !== actor.id) await notify({ ...commentMessage, recipientId: story.uploaderId });
+  if (actor.role !== "admin" || story.uploaderId === actor.id) await notifyAdmins(commentMessage, { skipActor: true });
+  else await notify({ ...commentMessage, recipientId: story.uploaderId });
 
   await record({
     action: "comment.added",

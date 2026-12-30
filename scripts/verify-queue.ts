@@ -636,6 +636,28 @@ async function main() {
     check("and not the other admin: the reply is between the ticket and its requester",
           (await db.notification.count({ where: { storyId: asked.id, recipientId: admin.id } })) === 1);
 
+    // On a ticket of their own a co-admin is the one asking: there is no
+    // requester to tell, so it is the others who run the printer who hear.
+    const own = await makeStory(sam.id, "A co-admin's own bracket", "Requested");
+    const ownPage = await (await samB.go(`${APP}/story/${own.id}`)).text();
+    await samB.submit(`${APP}/story/${own.id}`, ownPage, formIndexContaining(ownPage, 'name="body"'), { body: "In grey, please." });
+    await samB.submit(`${APP}/story/${own.id}`, ownPage, formIndexContaining(ownPage, 'name="priority"'), { id: String(own.id), priority: "high" });
+    const ownFeature = await db.featureRequest.create({
+      data: { requesterId: sam.id, title: "A co-admin's own idea", description: "because", priority: "medium", category: "other", status: "Requested" },
+    });
+    const ideaPage = await (await samB.go(`${APP}/frr/${ownFeature.id}`)).text();
+    await samB.submit(`${APP}/frr/${ownFeature.id}`, ideaPage, formIndexContaining(ideaPage, 'name="body"'), { body: "No hurry." });
+    await samB.submit(`${APP}/frr/${ownFeature.id}`, ideaPage, formIndexContaining(ideaPage, 'name="priority"'), { id: String(ownFeature.id), priority: "high" });
+    const told = async (recipientId: string, where: { storyId: number } | { featureId: number }) =>
+      (await db.notification.findMany({ where: { ...where, recipientId }, orderBy: { createdAt: "asc" } })).map((n) => n.text);
+    const [aboutOwn, aboutIdea] = [await told(admin.id, { storyId: own.id }), await told(admin.id, { featureId: ownFeature.id })];
+    check("a co-admin's comment and new priority on their own ticket reach the other admin", aboutOwn.length === 2, aboutOwn.join(" | ") || "nothing");
+    check("and on their own feature request", aboutIdea.length === 2, aboutIdea.join(" | ") || "nothing");
+    check("and never themselves",
+          (await told(sam.id, { storyId: own.id })).length === 0 && (await told(sam.id, { featureId: ownFeature.id })).length === 0);
+    await db.story.delete({ where: { id: own.id } });
+    await db.featureRequest.delete({ where: { id: ownFeature.id } });
+
     // The guards hold for a crafted post as well as for the page.
     const samList = await (await samB.go(`${APP}/admin/invites`)).text();
     const self = await samB.submit(`${APP}/admin/invites`, samList, roleForm(samList, admin.id), { userId: sam.id, role: "client" });

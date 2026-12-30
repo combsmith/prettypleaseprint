@@ -307,14 +307,15 @@ export async function changeFeaturePriority(actor: Actor, id: number, rawPriorit
 
   // Tell the other side, the same direction a comment does: a requester's
   // change reaches the owner (who triages by it); the owner's reaches the
-  // requester (whose ask it re-ranks).
+  // requester (whose ask it re-ranks). On an admin's own request the other
+  // side is the other admins (#129).
   const priorityMessage = {
     actorId: actor.id,
     featureId: feature.id,
     message: { key: "featurePriority", values: { actor: firstName(actor.name), title: feature.title, priority } },
   } as const;
-  if (actor.role !== "admin") await notifyAdmins(priorityMessage, { skipActor: true });
-  else if (feature.requesterId !== actor.id) await notify({ ...priorityMessage, recipientId: feature.requesterId });
+  if (actor.role !== "admin" || feature.requesterId === actor.id) await notifyAdmins(priorityMessage, { skipActor: true });
+  else await notify({ ...priorityMessage, recipientId: feature.requesterId });
 
   await record({
     action: "feature.priority_changed",
@@ -460,8 +461,8 @@ export async function addFeatureComment(actor: Actor, id: number, rawBody: unkno
     featureId: feature.id,
     message: { key: "featureCommented", values: { actor: firstName(actor.name), title: feature.title } },
   } as const;
-  if (actor.role !== "admin") await notifyAdmins(commentMessage, { skipActor: true });
-  else if (feature.requesterId !== actor.id) await notify({ ...commentMessage, recipientId: feature.requesterId });
+  if (actor.role !== "admin" || feature.requesterId === actor.id) await notifyAdmins(commentMessage, { skipActor: true });
+  else await notify({ ...commentMessage, recipientId: feature.requesterId });
 
   await record({
     action: "feature.comment_added",
