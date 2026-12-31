@@ -51,6 +51,14 @@ standard, not the copy. The one exception is `sonarcloud.yml`, which adds a
 `coverage` job (its header says so and follows the reference in the standard).
 Never skip, weaken or exempt a check to get to green.
 
+Three more org standard workflows are not checks, but they act on their own:
+
+| Workflow | What it does |
+| --- | --- |
+| `dependabot-automerge.yml` | approves eligible Dependabot pull requests and turns on auto-merge |
+| `feature-ideation.yml` | posts feature ideas as Discussions, weekly and for a maintainer's new Idea; only its `project_context` is ours to edit |
+| `initiative-driver.yml` | hands the ready sub-issues of an epic labeled `initiative:auto` to `dev-lead`; adding that label is a maintainer's decision |
+
 ## Local Development Commands
 
 - Install: `npm ci && npx prisma generate` (Node 22, as in CI)
